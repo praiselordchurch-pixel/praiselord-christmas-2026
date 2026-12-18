@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import QRCode from "qrcode";
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Minimize2,
   Pause,
   Play,
+  QrCode,
   Search,
   Shuffle,
   Sparkles,
@@ -92,6 +94,10 @@ export function ChristmasTreeStage({
   const [isInterruptingNew, setIsInterruptingNew] = useState(false);
   const [timerEpoch, setTimerEpoch] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showQr, setShowQr] = useState(true);
+  const [qrZoomOpen, setQrZoomOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [siteOrigin, setSiteOrigin] = useState("");
 
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,6 +112,28 @@ export function ChristmasTreeStage({
   const isActive = settings.status === "active";
   const count = ornaments.length;
 
+  // 自動依據目前正式網址產生高對比 QR Code（活動進行中且為大螢幕展示頁使用）
+  useEffect(() => {
+    if (!isActive || !showKioskControls || typeof window === "undefined") return;
+    let cancelled = false;
+    const origin = window.location.origin;
+    QRCode.toDataURL(origin, {
+      width: 520,
+      margin: 2,
+      color: { dark: "#064e3b", light: "#ffffff" },
+    })
+      .then((url) => {
+        if (!cancelled) {
+          setSiteOrigin(origin);
+          setQrDataUrl(url);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isActive, showKioskControls]);
+
   const newestFirst = useMemo(() => ornaments.slice().reverse(), [ornaments]);
   const ornamentById = useMemo(() => {
     const map = new Map<string, OrnamentRecord>();
@@ -116,7 +144,8 @@ export function ChristmasTreeStage({
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const hasQuery = Boolean(trimmedQuery);
   const hasMultiple = ornaments.length > 1;
-  const isActivelyPlaying = autoPlay && !paused && !hasQuery && hasMultiple;
+  const isActivelyPlaying =
+    autoPlay && !paused && !qrZoomOpen && !hasQuery && hasMultiple;
 
   // 同步目前有效 ID 清單到洗牌袋（保留尚未播出的卡片，不重置整輪進度！）
   const syncBagWithAllIds = useCallback((currentId: string | null) => {
@@ -527,6 +556,35 @@ export function ChristmasTreeStage({
               </button>
             )}
 
+            {isActive && showKioskControls && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQr((prev) => {
+                    const next = !prev;
+                    if (!next) setQrZoomOpen(false);
+                    return next;
+                  });
+                }}
+                className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-full border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
+                  showQr
+                    ? "bg-white/15 hover:bg-white/25 text-white border-amber-300/60"
+                    : "bg-white/10 hover:bg-white/20 text-slate-300 border-white/15"
+                }`}
+                title={showQr ? "隱藏左上角掃碼 QR Code" : "顯示左上角掃碼 QR Code"}
+                aria-label={showQr ? "隱藏 QR Code" : "顯示 QR Code"}
+              >
+                <QrCode
+                  className={`w-3.5 h-3.5 ${
+                    showQr ? "text-amber-300" : "text-slate-300"
+                  }`}
+                />
+                <span className="hidden md:inline">
+                  {showQr ? "QR開" : "QR關"}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleFullscreen}
@@ -589,15 +647,41 @@ export function ChristmasTreeStage({
 
         {/* 2. Main Responsive Body: Portrait = Tree TOP + Carousel BOTTOM | Landscape (lg:) = Tree LEFT + Carousel RIGHT */}
         <div className="relative z-10 flex-1 min-h-0 flex flex-col lg:flex-row gap-2 sm:gap-3 p-2 sm:p-3.5">
-          {/* TREE PANEL */}
-          <div
-            style={zoom === 1 ? { containerType: "size" } : undefined}
-            className={`relative flex-1 min-h-0 flex items-center justify-center ${
-              zoom > 1
-                ? "overflow-auto cursor-grab active:cursor-grabbing"
-                : "overflow-hidden"
-            }`}
-          >
+          {/* TREE PANEL WRAPPER (keeps Top-Left QR fixed even when tree zooms/scrolls) */}
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            {/* Fixed Top-Left Scan QR Code Card (Option A) */}
+            {isActive && showKioskControls && showQr && qrDataUrl && (
+              <button
+                type="button"
+                onClick={() => setQrZoomOpen(true)}
+                title="點擊放大 QR Code 讓全場掃描"
+                className="group absolute top-1 left-1 sm:top-2 sm:left-2 z-20 bg-white/95 hover:bg-white text-slate-900 rounded-2xl p-2 sm:p-2.5 lg:p-3 border-2 border-amber-300/90 shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition hover:scale-[1.03] cursor-pointer text-center w-[104px] sm:w-[144px] lg:w-[176px] xl:w-[196px]"
+              >
+                <div className="text-[11px] sm:text-xs lg:text-sm font-extrabold text-emerald-900 leading-tight mb-1 sm:mb-1.5">
+                  📱 掃碼掛祝福
+                </div>
+                <div className="rounded-xl bg-white p-0.5 sm:p-1 border border-emerald-100">
+                  <img
+                    src={qrDataUrl}
+                    alt="掃描 QR Code 參加頌主聖誕2026"
+                    className="w-full h-auto aspect-square block rounded-lg"
+                  />
+                </div>
+                <div className="mt-1 text-[10px] sm:text-[11px] font-bold text-slate-500 group-hover:text-emerald-700 transition leading-tight">
+                  點此放大 🔍
+                </div>
+              </button>
+            )}
+
+            {/* TREE VIEWPORT */}
+            <div
+              style={zoom === 1 ? { containerType: "size" } : undefined}
+              className={`relative flex-1 min-h-0 flex items-center justify-center ${
+                zoom > 1
+                  ? "overflow-auto cursor-grab active:cursor-grabbing"
+                  : "overflow-hidden"
+              }`}
+            >
             <div
               style={
                 zoom === 1
@@ -809,6 +893,7 @@ export function ChristmasTreeStage({
                   </div>
                 </div>
               )}
+            </div>
             </div>
           </div>
 
@@ -1044,6 +1129,58 @@ export function ChristmasTreeStage({
             </div>
           </aside>
         </div>
+
+        {/* Fullscreen-compatible Centered QR Zoom Modal */}
+        {qrZoomOpen && isActive && qrDataUrl && (
+          <div
+            onClick={() => setQrZoomOpen(false)}
+            className="absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative bg-white text-slate-900 rounded-3xl p-5 sm:p-7 max-w-sm w-full text-center shadow-2xl border-4 border-amber-300 space-y-3"
+            >
+              <button
+                type="button"
+                onClick={() => setQrZoomOpen(false)}
+                className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-700 cursor-pointer"
+                aria-label="關閉放大 QR Code"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="space-y-0.5 pr-6 pl-6">
+                <div className="text-xs font-bold text-emerald-700">
+                  🎄 {settings.event_title}
+                </div>
+                <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                  手機掃碼・一起點亮聖誕樹！
+                </h3>
+              </div>
+              <div className="p-2 rounded-2xl bg-white border-2 border-emerald-100 inline-block shadow-inner">
+                <img
+                  src={qrDataUrl}
+                  alt="放大掃描 QR Code"
+                  className="w-60 h-60 sm:w-72 sm:h-72 block rounded-xl"
+                />
+              </div>
+              <p className="text-xs sm:text-sm font-semibold text-slate-600">
+                免下載 APP・拍立得／可愛角色／手寫祝福 10 秒上樹 ✨
+              </p>
+              {siteOrigin && (
+                <div className="text-[11px] font-mono text-slate-400 break-all">
+                  {siteOrigin}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setQrZoomOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold cursor-pointer"
+              >
+                縮回左上角
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ==================== SCROLLABLE FULL GALLERY BELOW THE FOLD ==================== */}

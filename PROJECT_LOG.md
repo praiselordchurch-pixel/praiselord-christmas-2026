@@ -29,6 +29,7 @@
 - [x] 新增 `enable_gift_voucher` 資料庫欄位、API 與 `/admin` 手動開關（預設關閉）
 - [x] 全面調整為「頌主聖誕2026」溫馨教會福音版文案、角色、貼紙、祝福語與立牌海報
 - [x] 更新 `.env.example`、`README.md`、`SETUP_GUIDE.md`（附 Neon 與 Vercel 專屬直達連結）
+- [x] `/tree` 大螢幕頁新增「左上角固定高對比 QR Code（方案 A）＋點擊全場放大檢視」，並於右上方工具列新增「QR開／QR關」顯示切換按鈕（活動結束時自動隱藏）
 - [x] 通過 `npm run lint` 與 `npm run build` 驗證並推送至 GitHub
 
 ---
