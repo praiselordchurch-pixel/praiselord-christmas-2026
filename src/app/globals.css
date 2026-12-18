@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8faf8;
+  --foreground: #14201b;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC",
+    "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translateY(-16px) translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(520px) translateX(22px);
+    opacity: 0;
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    transform: translate(-50%, -50%) scale(0.2);
+    opacity: 0;
+  }
+  65% {
+    transform: translate(-50%, -50%) scale(1.3);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes gentleSwing {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(-3deg);
+  }
+  50% {
+    transform: translate(-50%, -50%) rotate(3deg);
+  }
+}
+
+.snowflake {
+  position: absolute;
+  top: -14px;
+  color: rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  user-select: none;
+  animation: snowfall linear infinite;
+}
+
+.fairy-light {
+  animation: twinkle ease-in-out infinite;
+}
+
+.ornament-btn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.ornament-btn:hover {
+  transform: translate(-50%, -50%) scale(1.22);
+  z-index: 30;
+}
+
+.ornament-new {
+  animation: popIn 0.65s cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+.ornament-swing {
+  animation: gentleSwing 3.4s ease-in-out infinite;
+}
+
+@keyframes carouselEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes carouselProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.carousel-enter {
+  animation: carouselEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.carousel-progress-bar {
+  transform-origin: left center;
+  animation: carouselProgress 5s linear forwards;
+}
