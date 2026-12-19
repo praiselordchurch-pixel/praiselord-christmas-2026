@@ -626,14 +626,13 @@ export function ChristmasTreeStage({
               )}
             </button>
 
-            {isActive && showKioskControls && onOpenKiosk && (
-              <button
-                type="button"
-                onClick={onOpenKiosk}
+            {isActive && showKioskControls && (
+              <Link
+                href="/"
                 className="px-2.5 sm:px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 hover:opacity-95 text-slate-950 text-xs font-extrabold shadow cursor-pointer whitespace-nowrap"
               >
                 🎄 掛吊飾
-              </button>
+              </Link>
             )}
           </div>
         </header>
