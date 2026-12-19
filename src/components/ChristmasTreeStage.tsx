@@ -94,7 +94,7 @@ export function ChristmasTreeStage({
   const [isInterruptingNew, setIsInterruptingNew] = useState(false);
   const [timerEpoch, setTimerEpoch] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showQr, setShowQr] = useState(true);
+  const [showQr, setShowQr] = useState(false);
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [siteOrigin, setSiteOrigin] = useState("");
@@ -112,9 +112,17 @@ export function ChristmasTreeStage({
   const isActive = settings.status === "active";
   const count = ornaments.length;
 
-  // 自動依據目前正式網址產生高對比 QR Code（活動進行中且為大螢幕展示頁使用）
+  // 點擊開啟 QR Code 時才產生高對比圖檔（預設關閉，不佔用一般手機觀看版面）
   useEffect(() => {
-    if (!isActive || !showKioskControls || typeof window === "undefined") return;
+    if (
+      !showQr ||
+      qrDataUrl ||
+      !isActive ||
+      !showKioskControls ||
+      typeof window === "undefined"
+    ) {
+      return;
+    }
     let cancelled = false;
     const origin = window.location.origin;
     QRCode.toDataURL(origin, {
@@ -132,7 +140,7 @@ export function ChristmasTreeStage({
     return () => {
       cancelled = true;
     };
-  }, [isActive, showKioskControls]);
+  }, [showQr, qrDataUrl, isActive, showKioskControls]);
 
   const newestFirst = useMemo(() => ornaments.slice().reverse(), [ornaments]);
   const ornamentById = useMemo(() => {
