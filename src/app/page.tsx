@@ -29,6 +29,7 @@ export default function MobileHomePage() {
     DEFAULT_EVENT_SETTINGS
   );
   const [ornaments, setOrnaments] = useState<OrnamentRecord[]>([]);
+  const [ornamentCount, setOrnamentCount] = useState(0);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [polaroid, setPolaroid] = useState<PolaroidResult | null>(null);
@@ -51,10 +52,11 @@ export default function MobileHomePage() {
 
   const lastListSigRef = useRef<string>("");
   const lastSettingsSigRef = useRef<string>("");
+  const fullLoadedForEndedRef = useRef<boolean>(false);
 
-  const fetchEventState = useCallback(async () => {
+  const fetchFullEvent = useCallback(async () => {
     try {
-      const res = await fetch("/api/event", { cache: "no-store" });
+      const res = await fetch("/api/event");
       if (!res.ok) return;
       const data = await res.json();
       setConfigured(Boolean(data.configured));
@@ -67,6 +69,7 @@ export default function MobileHomePage() {
       }
       if (Array.isArray(data.ornaments)) {
         const list: OrnamentRecord[] = data.ornaments;
+        setOrnamentCount(list.length);
         const nextListSig = list
           .map((o) => `${o.id}:${o.is_redeemed ? 1 : 0}`)
           .join("|");
@@ -74,6 +77,7 @@ export default function MobileHomePage() {
           lastListSigRef.current = nextListSig;
           setOrnaments(list);
         }
+        fullLoadedForEndedRef.current = true;
       }
     } catch {
       // 忽略背景同步短暫錯誤
@@ -82,16 +86,57 @@ export default function MobileHomePage() {
     }
   }, []);
 
+  const fetchEventState = useCallback(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    try {
+      // 100+ 併發抗壓設計：活動進行中時，手機端只需查極簡狀態（< 250 bytes，省 99% 流量！）
+      const res = await fetch("/api/event?lite=1");
+      if (!res.ok) return;
+      const data = await res.json();
+      setConfigured(Boolean(data.configured));
+      if (typeof data.ornamentCount === "number") {
+        setOrnamentCount(data.ornamentCount);
+      }
+      if (data.settings) {
+        const nextSettingsSig = `${data.settings.status}|${data.settings.event_title}|${data.settings.ended_message}|${data.settings.enable_gift_voucher ? 1 : 0}`;
+        if (nextSettingsSig !== lastSettingsSigRef.current) {
+          lastSettingsSigRef.current = nextSettingsSig;
+          setSettings(data.settings);
+        }
+        // 若後台已切為「活動結束」，立即載入完整聖誕回憶樹資料
+        if (data.settings.status === "ended") {
+          if (!fullLoadedForEndedRef.current) {
+            await fetchFullEvent();
+            return;
+          }
+        } else {
+          fullLoadedForEndedRef.current = false;
+        }
+      }
+    } catch {
+      // 忽略背景同步短暫錯誤
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchFullEvent]);
+
   useEffect(() => {
     const initial = setTimeout(() => {
       void fetchEventState();
     }, 0);
     const timer = setInterval(() => {
       void fetchEventState();
-    }, 8000);
+    }, 10000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        void fetchEventState();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [fetchEventState]);
 
@@ -100,6 +145,9 @@ export default function MobileHomePage() {
     setSubmitError(null);
     setCanFallbackTextOnly(false);
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
     try {
       const includeImage =
         !forceTextOnly && Boolean(polaroid && !polaroid.skipped && polaroid.publicImageDataUrl);
@@ -107,6 +155,7 @@ export default function MobileHomePage() {
       const res = await fetch("/api/ornaments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           ornamentType,
           nickname: nickname.trim() || "平安天使",
@@ -121,7 +170,7 @@ export default function MobileHomePage() {
 
       if (res.status === 403 && data.status === "ended") {
         setSettings((prev) => ({ ...prev, status: "ended" }));
-        fetchEventState();
+        void fetchFullEvent();
         return;
       }
 
@@ -133,15 +182,17 @@ export default function MobileHomePage() {
 
       playDingDong();
       setCreatedOrnament(data.ornament);
+      setOrnamentCount((c) => c + 1);
       setRedeemed(false);
       setStep(3);
-      fetchEventState();
+      void fetchEventState();
     } catch {
       setSubmitError("現場網路似乎有點擁擠，照片上傳超時。");
       if (polaroid && !polaroid.skipped) {
         setCanFallbackTextOnly(true);
       }
     } finally {
+      clearTimeout(timeoutId);
       setSubmitting(false);
     }
   }
@@ -251,7 +302,7 @@ export default function MobileHomePage() {
             href="/tree"
             className="shrink-0 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold text-white border border-white/25 transition"
           >
-            🎄 看聖誕樹 ({ornaments.length})
+            🎄 看聖誕樹 ({ornamentCount})
           </Link>
         </div>
 

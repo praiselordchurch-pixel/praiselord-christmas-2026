@@ -47,8 +47,9 @@ export default function LiveTreePage() {
   }, []);
 
   const fetchTreeData = useCallback(async () => {
+    if (typeof document !== "undefined" && document.hidden) return;
     try {
-      const res = await fetch("/api/event", { cache: "no-store" });
+      const res = await fetch("/api/event");
       if (!res.ok) return;
       const data = await res.json();
 
@@ -107,9 +108,16 @@ export default function LiveTreePage() {
     const timer = setInterval(() => {
       void fetchTreeData();
     }, 3000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        void fetchTreeData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [fetchTreeData]);
 

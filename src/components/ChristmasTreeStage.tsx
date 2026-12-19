@@ -322,19 +322,38 @@ export function ChristmasTreeStage({
     setZoom((prev) => (prev === 1 ? 1.8 : prev === 1.8 ? 2.6 : 1));
   }
 
-  // 依據目前掛載數量與放大倍率，自動調整吊飾尺寸
-  const ornamentSizeClass = useMemo(() => {
-    const effectiveDensity = count / zoom;
-    if (effectiveDensity <= 36) {
-      return "w-9 h-9 sm:w-11 sm:h-11 text-lg sm:text-xl border-2";
+  // 依據目前掛載數量與放大倍率，自動調整吊飾尺寸（支援 1 顆～524 顆零重疊美觀呈現）
+  const ornamentDensity = useMemo(() => {
+    const eff = count / zoom;
+    if (eff <= 36) {
+      return {
+        cls: "w-9 h-9 sm:w-11 sm:h-11 text-lg sm:text-xl border-2",
+        showEmoji: true,
+      };
     }
-    if (effectiveDensity <= 105) {
-      return "w-6 h-6 sm:w-8 sm:h-8 text-xs sm:text-base border-2";
+    if (eff <= 105) {
+      return {
+        cls: "w-6 h-6 sm:w-8 sm:h-8 text-xs sm:text-base border-2",
+        showEmoji: true,
+      };
     }
-    if (effectiveDensity <= 210) {
-      return "w-5 h-5 sm:w-6 sm:h-6 text-[10px] sm:text-xs border";
+    if (eff <= 220) {
+      return {
+        cls: "w-5 h-5 sm:w-6 sm:h-6 text-[10px] sm:text-xs border",
+        showEmoji: true,
+      };
     }
-    return "w-3.5 h-3.5 sm:w-4 sm:h-4 text-[8px] sm:text-[10px] border";
+    if (eff <= 360) {
+      return {
+        cls: "w-3.5 h-3.5 sm:w-4 sm:h-4 text-[8px] sm:text-[10px] border",
+        showEmoji: true,
+      };
+    }
+    // 361～524+ 顆在 1x 全景呈現璀璨星光彩球，點 1.8x/2.6x 放大或輪播聚光燈時自動顯出清晰圖案！
+    return {
+      cls: "w-2.5 h-2.5 sm:w-3 sm:h-3 text-[8px] border",
+      showEmoji: zoom > 1,
+    };
   }, [count, zoom]);
 
   const showPhotoDot = count / zoom <= 100;
@@ -866,11 +885,11 @@ export function ChristmasTreeStage({
                       backgroundColor: meta.bg,
                       borderColor: meta.ring,
                     }}
-                    className={`ornament-btn rounded-full flex items-center justify-center cursor-pointer leading-none transition-all duration-300 ${ornamentSizeClass} ${
+                    className={`ornament-btn rounded-full flex items-center justify-center cursor-pointer leading-none transition-all duration-300 ${ornamentDensity.cls} ${
                       isMatched
                         ? "z-40 scale-150 ring-4 ring-amber-300 shadow-[0_0_28px_rgba(253,224,71,1)] animate-pulse"
                         : isCarouselSpotlight
-                          ? "z-30 scale-125 ring-4 ring-amber-300 shadow-[0_0_26px_rgba(253,224,71,0.95)]"
+                          ? "z-30 scale-150 ring-4 ring-amber-300 shadow-[0_0_26px_rgba(253,224,71,0.95)]"
                           : isNew
                             ? "ornament-new z-30 ring-4 ring-amber-300 shadow-[0_0_24px_rgba(253,224,71,0.95)]"
                             : isDimmed
@@ -881,7 +900,10 @@ export function ChristmasTreeStage({
                     }`}
                     title={`#${o.serial_number} ${o.nickname}：${o.wish_text}`}
                   >
-                    <span>{meta.emoji}</span>
+                    {(ornamentDensity.showEmoji ||
+                      isCarouselSpotlight ||
+                      isMatched ||
+                      isNew) && <span>{meta.emoji}</span>}
                     {showPhotoDot && o.photo_url && (
                       <span
                         className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-red-600 text-white text-[9px] flex items-center justify-center shadow"

@@ -10,6 +10,7 @@ import {
 } from "./types";
 
 let schemaInitialized = false;
+let schemaInitPromise: Promise<void> | null = null;
 
 export function isDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL);
@@ -24,72 +25,92 @@ export function getSql() {
 }
 
 /**
- * 自動建立 Neon 資料表（首次啟動自動初始化，免手動跑 SQL 也能直接使用）
+ * 自動建立 Neon 資料表（防併發互鎖版）：
+ * 1. 先做極輕量 SELECT 確認表與欄位皆已存在，100+ 人冷啟動湧入時完全不跑 CREATE/ALTER DDL 鎖
+ * 2. 同一個 Serverless 實例內共用單一初始化 Promise，避免重複執行
  */
 export async function ensureSchema(): Promise<void> {
   if (schemaInitialized || !isDatabaseConfigured()) return;
-  const sql = getSql();
+  if (schemaInitPromise) return schemaInitPromise;
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS event_settings (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
-      event_title TEXT NOT NULL DEFAULT '頌主聖誕2026',
-      ended_message TEXT NOT NULL DEFAULT '感謝每一位來到頌主堂的大小朋友與弟兄姊妹！願以馬內利的平安與祝福常伴你我 ✨',
-      enable_gift_voucher BOOLEAN NOT NULL DEFAULT FALSE,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
+  schemaInitPromise = (async () => {
+    const sql = getSql();
 
-  await sql`
-    ALTER TABLE event_settings
-    ADD COLUMN IF NOT EXISTS enable_gift_voucher BOOLEAN NOT NULL DEFAULT FALSE
-  `;
+    // 快速檢查：資料表與欄位皆已存在就直接通過，零 DDL 鎖競爭！
+    try {
+      await sql`SELECT enable_gift_voucher FROM event_settings LIMIT 1`;
+      await sql`SELECT 1 FROM ornament_photos LIMIT 1`;
+      schemaInitialized = true;
+      return;
+    } catch {
+      // 資料表或新欄位尚未建立，執行首次初始化
+    }
 
-  await sql`
-    INSERT INTO event_settings (id, status, event_title, ended_message, enable_gift_voucher)
-    VALUES (
-      1,
-      'active',
-      '頌主聖誕2026',
-      '感謝每一位來到頌主堂的大小朋友與弟兄姊妹！願以馬內利的平安與祝福常伴你我 ✨',
-      FALSE
-    )
-    ON CONFLICT (id) DO NOTHING
-  `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS event_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
+        event_title TEXT NOT NULL DEFAULT '頌主聖誕2026',
+        ended_message TEXT NOT NULL DEFAULT '感謝每一位來到頌主堂的大小朋友與弟兄姊妹！願以馬內利的平安與祝福常伴你我 ✨',
+        enable_gift_voucher BOOLEAN NOT NULL DEFAULT FALSE,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS ornaments (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      serial_number INTEGER GENERATED ALWAYS AS IDENTITY,
-      ornament_type TEXT NOT NULL DEFAULT 'star' CHECK (ornament_type IN ('star', 'gingerbread', 'reindeer', 'gift', 'snowman')),
-      nickname TEXT NOT NULL DEFAULT '平安天使',
-      wish_text TEXT NOT NULL,
-      card_type TEXT NOT NULL DEFAULT 'blessing' CHECK (card_type IN ('photo', 'character', 'doodle', 'blessing')),
-      has_photo BOOLEAN NOT NULL DEFAULT FALSE,
-      source TEXT NOT NULL DEFAULT 'mobile' CHECK (source IN ('mobile', 'kiosk')),
-      is_visible BOOLEAN NOT NULL DEFAULT TRUE,
-      is_redeemed BOOLEAN NOT NULL DEFAULT FALSE,
-      redeemed_at TIMESTAMPTZ,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
+    await sql`
+      ALTER TABLE event_settings
+      ADD COLUMN IF NOT EXISTS enable_gift_voucher BOOLEAN NOT NULL DEFAULT FALSE
+    `;
 
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_ornaments_visible_created
-      ON ornaments (is_visible, created_at ASC)
-  `;
+    await sql`
+      INSERT INTO event_settings (id, status, event_title, ended_message, enable_gift_voucher)
+      VALUES (
+        1,
+        'active',
+        '頌主聖誕2026',
+        '感謝每一位來到頌主堂的大小朋友與弟兄姊妹！願以馬內利的平安與祝福常伴你我 ✨',
+        FALSE
+      )
+      ON CONFLICT (id) DO NOTHING
+    `;
 
-  await sql`
-    CREATE TABLE IF NOT EXISTS ornament_photos (
-      ornament_id UUID PRIMARY KEY REFERENCES ornaments(id) ON DELETE CASCADE,
-      mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
-      data_base64 TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS ornaments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        serial_number INTEGER GENERATED ALWAYS AS IDENTITY,
+        ornament_type TEXT NOT NULL DEFAULT 'star' CHECK (ornament_type IN ('star', 'gingerbread', 'reindeer', 'gift', 'snowman')),
+        nickname TEXT NOT NULL DEFAULT '平安天使',
+        wish_text TEXT NOT NULL,
+        card_type TEXT NOT NULL DEFAULT 'blessing' CHECK (card_type IN ('photo', 'character', 'doodle', 'blessing')),
+        has_photo BOOLEAN NOT NULL DEFAULT FALSE,
+        source TEXT NOT NULL DEFAULT 'mobile' CHECK (source IN ('mobile', 'kiosk')),
+        is_visible BOOLEAN NOT NULL DEFAULT TRUE,
+        is_redeemed BOOLEAN NOT NULL DEFAULT FALSE,
+        redeemed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
 
-  schemaInitialized = true;
+    await sql`
+      CREATE INDEX IF NOT EXISTS idx_ornaments_visible_created
+        ON ornaments (is_visible, created_at ASC)
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS ornament_photos (
+        ornament_id UUID PRIMARY KEY REFERENCES ornaments(id) ON DELETE CASCADE,
+        mime_type TEXT NOT NULL DEFAULT 'image/jpeg',
+        data_base64 TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    schemaInitialized = true;
+  })().finally(() => {
+    schemaInitPromise = null;
+  });
+
+  return schemaInitPromise;
 }
 
 interface RawOrnamentRow {
@@ -146,6 +167,18 @@ export async function getEventSettings(): Promise<EventSettings> {
     enable_gift_voucher: Boolean(r.enable_gift_voucher),
     updated_at: new Date(String(r.updated_at)).toISOString(),
   };
+}
+
+export async function getVisibleOrnamentCount(): Promise<number> {
+  if (!isDatabaseConfigured()) return 0;
+  await ensureSchema();
+  const sql = getSql();
+  const rows = await sql`
+    SELECT COUNT(*)::int AS total
+    FROM ornaments
+    WHERE is_visible = TRUE
+  `;
+  return Number(rows[0]?.total ?? 0);
 }
 
 export async function getVisibleOrnaments(): Promise<OrnamentRecord[]> {

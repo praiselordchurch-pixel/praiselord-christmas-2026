@@ -172,18 +172,15 @@ export const POLAROID_CAPTIONS: string[] = [
 ];
 
 /**
- * 產生覆蓋整棵三層聖誕樹輪廓的 360+ 個防重疊座標，並以「最遠點均勻排序」排列：
+ * 產生覆蓋整棵三層聖誕樹輪廓的 524 個防重疊座標，並以「最遠點均勻排序」排列：
  * - 前 20～30 顆會均勻散落在整棵樹，不會全擠在樹頂
- * - 掛滿 300～360 顆時剛好填滿整棵樹，且每顆編號位置固定不會亂跳
+ * - 掛滿 300～500 顆時每一顆皆有獨立位置零重疊，且編號位置固定不會亂跳
  */
 function buildTreeSlots(): { x: number; y: number }[] {
   const candidates: { x: number; y: number }[] = [];
 
   // 依照 SVG 三層聖誕樹寬度函式（單位：百分比 0~100）
   const maxHalfWidthAtY = (y: number): number => {
-    // Tier 1: y 14% -> 38% (halfWidth 2% -> 18%)
-    // Tier 2: y 28% -> 59% (halfWidth 6% -> 26%)
-    // Tier 3: y 44% -> 85% (halfWidth 10% -> 36%)
     let hw = 0;
     if (y >= 15 && y <= 38) {
       hw = Math.max(hw, 2 + ((y - 15) / 23) * 16);
@@ -194,14 +191,14 @@ function buildTreeSlots(): { x: number; y: number }[] {
     if (y >= 44 && y <= 85) {
       hw = Math.max(hw, 10 + ((y - 44) / 41) * 26);
     }
-    return Math.max(0, hw - 1.4); // 內縮避免貼邊突出
+    return Math.max(0, hw - 1.2); // 內縮避免貼邊突出
   };
 
-  const dy = 2.65;
-  const dx = 3.05;
+  const dy = 2.08;
+  const dx = 2.4;
   let rowIdx = 0;
 
-  for (let y = 17.5; y <= 84.5; y += dy) {
+  for (let y = 17; y <= 85; y += dy) {
     const hw = maxHalfWidthAtY(y);
     if (hw < 1.5) continue;
     const count = Math.max(1, Math.floor((hw * 2) / dx) + 1);
